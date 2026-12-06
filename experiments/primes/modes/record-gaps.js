@@ -5,10 +5,9 @@
 //   (ln p)²  — Cramér's conjecture: record gaps stay close to this curve
 //   ln p     — the average gap near p (prime number theorem)
 (function() {
-  const CATCH_UP_PER_FRAME = 250000;
   const FLASH_FRAMES = 90;
 
-  // Known maximal prime gaps below 2^32 (OEIS A002386 / A005250), used only to
+  // Known maximal prime gaps below 2^48 (OEIS A002386 / A005250), used only to
   // say where the next record is waiting. Each entry: [gap, starting prime].
   const KNOWN_RECORDS = [
     [1, 2], [2, 3], [4, 7], [6, 23], [8, 89], [14, 113], [18, 523], [20, 887],
@@ -17,7 +16,14 @@
     [132, 1357201], [148, 2010733], [154, 4652353], [180, 17051707],
     [210, 20831323], [220, 47326693], [222, 122164747], [234, 189695659],
     [248, 191912783], [250, 387096133], [282, 436273009], [288, 1294268491],
-    [292, 1453168141], [320, 2300942549], [336, 3842610773]
+    [292, 1453168141], [320, 2300942549], [336, 3842610773], [354, 4302407359],
+    [382, 10726904659], [384, 20678048297], [394, 22367084959], [456, 25056082087],
+    [464, 42652618343], [468, 127976334671], [474, 182226896239], [486, 241160624143],
+    [490, 297501075799], [500, 303371455241], [514, 304599508537], [516, 416608695821],
+    [532, 461690510011], [534, 614487453523], [540, 738832927927], [582, 1346294310749],
+    [588, 1408695493609], [602, 1968188556461], [652, 2614941710599], [674, 7177162611713],
+    [716, 13829048559701], [766, 19581334192423], [778, 42842283925351],
+    [804, 90874329411493], [806, 171231342420521], [906, 218209405436543]
   ];
 
   function fmt(n) { // 1k, 2.5M, 10M, 1B
@@ -48,22 +54,14 @@
       this._caughtUp = false;
     },
     update(primes, currentIndex) {
-      const end = Math.min(currentIndex, primes.length - 1);
-      const limit = Math.min(end, this._processedIdx + CATCH_UP_PER_FRAME);
-      let i = this._processedIdx;
-      let maxGap = this._maxGap;
-      for (; i < limit; i++) {
-        const gap = primes[i + 1] - primes[i];
-        if (gap > maxGap) {
-          maxGap = gap;
-          this._records.push({ p: primes[i], gap });
-          if (this._caughtUp) this._flash = FLASH_FRAMES; // only celebrate live finds
-        }
-      }
-      this._processedIdx = i;
-      this._maxGap = maxGap;
-      if (i > 0) this._frontier = primes[i];
-      if (i >= end) this._caughtUp = true;
+      // The engine notes each record as it counts the run: nothing to scan here
+      const run = primes.run;
+      if (this._caughtUp && run.records.length > this._records.length) this._flash = FLASH_FRAMES; // only celebrate live finds
+      this._records = run.records;
+      this._maxGap = run.maxGap;
+      this._processedIdx = run.index;
+      this._frontier = run.prime;
+      this._caughtUp = true;
       if (this._flash > 0) this._flash--;
     },
     draw(ctx, w, h) {

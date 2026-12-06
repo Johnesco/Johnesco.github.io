@@ -10,11 +10,8 @@
 //     measured average, dashed = ln p).
 (function() {
   const PER_OCTAVE = 24;        // columns per doubling of the prime index
-  const FIRST_COL = 64;         // column 0 holds the first 64 gaps
-  const COLS = 23 * PER_OCTAVE; // 64·2^23 ≈ 537M gaps, past the 2^32 prime limit
+  const COLS = 40 * PER_OCTAVE; // the engine's columns: 64·2^40 gaps, past the end of the sieve
   const BUCKETS = 160;          // row k = gap 2k (gap 1 shares row 0), so gaps up to 318
-  const colEnd = (c) => Math.floor(FIRST_COL * Math.pow(2, c / PER_OCTAVE)); // first index past column c
-  const CATCH_UP_PER_FRAME = 250000;
 
   // Color ramp: dark blue → violet → orange → pale yellow
   const LUT = new Uint8Array(256 * 3);
@@ -61,7 +58,6 @@
       this._startP = new Float64Array(COLS);  // first prime of each column
       this._endP = new Float64Array(COLS);
       this._col = 0;
-      this._colEnd = colEnd(1);
       this._processedIdx = 0;
       this._caughtUp = false;
       this._range = 100;
@@ -75,25 +71,17 @@
       if (id === "gs-range") this._range = Number(value);
     },
 
-    update(primes, currentIndex) {
-      const end = Math.min(currentIndex, primes.length - 1);
-      const limit = Math.min(end, this._processedIdx + CATCH_UP_PER_FRAME);
-      const H = this._hist;
-      for (let i = this._processedIdx; i < limit; i++) {
-        let c = this._col;
-        while (i >= this._colEnd && c < COLS - 1) {
-          c = ++this._col;
-          this._colEnd = colEnd(c + 1);
-        }
-        if (this._count[c] === 0) this._startP[c] = primes[i];
-        const gap = primes[i + 1] - primes[i];
-        H[c * BUCKETS + Math.min(BUCKETS - 1, gap >> 1)]++;
-        this._count[c]++;
-        this._gapSum[c] += gap;
-        this._endP[c] = primes[i + 1];
-      }
-      this._processedIdx = Math.max(this._processedIdx, limit);
-      if (this._processedIdx >= end) this._caughtUp = true;
+    update(primes) {
+      // The engine keeps these columns for the whole run as it counts each gap
+      const run = primes.run, S = run.layout, st = run.stats;
+      this._hist = st.subarray(S.colHist, S.colHist + COLS * BUCKETS);
+      this._count = st.subarray(S.colCount, S.colCount + COLS);
+      this._gapSum = st.subarray(S.colGapSum, S.colGapSum + COLS);
+      this._startP = st.subarray(S.colStart, S.colStart + COLS);
+      this._endP = st.subarray(S.colEnd, S.colEnd + COLS);
+      this._col = Math.max(0, st[S.colsUsed] - 1);
+      this._processedIdx = run.index;
+      this._caughtUp = true;
     },
 
     draw(ctx, w, h) {

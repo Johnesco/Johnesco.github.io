@@ -5,6 +5,10 @@
 // small rise (a fraction of the tile's thickness) above the tile before it, so the
 // run climbs as a dense staircase that wanders over the grid. The camera rides at
 // the top; you can orbit it.
+//
+// It builds from the run on screen with the app's Speed: the live run moves flat
+// out, so the tiles are the Speed's worth of its newest gap pairs each second; a
+// replay moves at the Speed, so every pair it takes is a tile.
 (function() {
   const GRID = 120;            // same grid as the Gap Grid (gaps up to 238)
   const THICK = 0.18;          // tile thickness
@@ -15,7 +19,6 @@
   const mode = {
     label: "Gap Staircase",
     controls: [
-      { type: "range", id: "gs3-speed", label: "Tiles/frame", min: 1, max: 60, step: 1, default: 2 },
       { type: "range", id: "gs3-kept", label: "Tiles kept", min: 2000, max: MAX_TILES, step: 2000, default: DEFAULT_KEPT },
       { type: "select", id: "gs3-rise", label: "Rise per tile", default: "0.1",
         options: [
@@ -35,9 +38,9 @@
     ],
 
     init(ctx, canvas) {
-      this._speed = 2;
       this._colorBy = "height";
-      this._idx = 0;        // next prime index to read a gap pair from
+      this._owed = 0;       // tiles due but not yet placed
+      this._lastTime = 0;
       this._step = 0;       // tiles placed
       this._rise = THICK * 0.1; // height added per tile
       this._height = 0;     // height of the newest tile's base
@@ -117,7 +120,6 @@
     },
 
     onControl(id, value) {
-      if (id === "gs3-speed") this._speed = value;
       if (id === "gs3-color") this._colorBy = value;
       if (id === "gs3-rise") this._rise = THICK * Number(value);
       if (id === "gs3-kept") this._setKept(value);
@@ -183,19 +185,30 @@
       this._marker.visible = true;
     },
 
-    update(primes, currentIndex) {
-      let placed = 0;
-      // Out-of-grid pairs (gaps >= 240) are skipped without using up the frame's budget
-      while (placed < this._speed && this._idx + 2 < primes.length && this._idx < currentIndex) {
-        const i = this._idx++;
-        const g1 = primes[i + 1] - primes[i];
-        const g2 = primes[i + 2] - primes[i + 1];
+    update(primes) {
+      const run = primes.run, rec = run.recent, rc = run.recentCount;
+      const now = performance.now();
+      const elapsedMs = this._lastTime ? Math.min(now - this._lastTime, 100) : 0;
+      this._lastTime = now;
+      // Pairs of consecutive gaps among this frame's newest: a replay places them all,
+      // the live run the Speed's worth (Max: as many as there are)
+      const pairs = Math.max(0, rc - 1);
+      let n = pairs;
+      if (run.live && run.speed !== Infinity) {
+        this._owed = Math.min(this._owed + (run.speed * elapsedMs) / 1000, this._kept);
+        n = Math.min(Math.floor(this._owed), pairs);
+        this._owed -= n;
+      }
+      n = Math.min(n, this._kept);
+      // The prime the last pair starts at: back two gaps from where the run has got to
+      let p = run.prime - (rc > 0 ? rec[rc - 1] : 0) - (rc > 1 ? rec[rc - 2] : 0);
+      for (let k = rc - 1 - n; k < rc - 1; k++) {
+        const g1 = rec[k], g2 = rec[k + 1];
         const x = g1 <= 1 ? g1 : g1 / 2;
         const z = g2 <= 1 ? g2 : g2 / 2;
-        if (x >= GRID || z >= GRID) continue;
+        if (x >= GRID || z >= GRID) continue; // off the grid (gaps of 240 and up)
         this._place(x, z, g1, g2);
-        this._last = { x, z, g1, g2, p: primes[i] };
-        placed++;
+        if (k === rc - 2) this._last = { x, z, g1, g2, p };
       }
       if (this._dirtyN > 0) {
         // Upload only the slots written this frame (everything if the ring wrapped)

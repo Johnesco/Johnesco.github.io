@@ -1,6 +1,7 @@
 // Ulam Spiral — primes plotted on a square spiral, with pan/zoom
 (function() {
   const CATCH_UP_PER_FRAME = 20000;
+  const MAX_PLOTTED = 500000; // the spiral is drawn out to this number, so no prime past it is kept
 
   const mode = {
     label: "Ulam Spiral",
@@ -40,6 +41,7 @@
     init(ctx, canvas, primes) {
       this._primeSet = new Set();
       this._maxN = 0;
+      this._full = false;
       this._panX = 0;
       this._panY = 0;
       this._dragging = false;
@@ -78,11 +80,14 @@
       if (id === "ulam-zoom") { this._zoom = value; this._dirty = true; }
     },
     update(primes, currentIndex) {
+      if (this._full) return;
       const end = Math.min(currentIndex, primes.length);
       const limit = Math.min(end, this._maxN + CATCH_UP_PER_FRAME);
       if (limit > this._maxN) {
         for (let i = this._maxN; i < limit; i++) {
-          this._primeSet.add(primes[i]);
+          const p = primes.at(i);
+          if (p > MAX_PLOTTED) { this._full = true; break; }
+          this._primeSet.add(p);
         }
         this._maxN = limit;
         this._dirty = true;
@@ -122,7 +127,7 @@
       const halfW = pw / 2 / (zoom * dpr) + Math.abs(this._panX);
       const halfH = ph / 2 / (zoom * dpr) + Math.abs(this._panY);
       const maxRing = Math.ceil(Math.max(halfW, halfH)) + 2;
-      const maxN = Math.min((2 * maxRing + 1) * (2 * maxRing + 1), 500000);
+      const maxN = Math.min((2 * maxRing + 1) * (2 * maxRing + 1), MAX_PLOTTED);
 
       for (let n = 1; n <= maxN; n++) {
         if (!primeSet.has(n)) continue;

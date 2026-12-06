@@ -26,24 +26,13 @@
     },
     onControl(id, v) { if (id === "ng-y") this._y = v; },
 
-    update(primes, currentIndex) {
-      const H = this._hist;
-      U.scan(this._s, primes, currentIndex, (i) => {
-        const p = primes[i], g = primes[i + 1] - p;
-        const L = Math.log(p);
-        this._n++;
-        this._sum += g / L;
-        // Gaps are even, so a gap g stands for the span [g−1, g+1]; spreading it over
-        // that span avoids a comb pattern where bin edges and gap steps line up.
-        const a = (g - 1) / L, b = (g + 1) / L;
-        if (a >= MAX_X) return;
-        const w = 1 / (b - a);
-        const k0 = Math.floor(a / BIN), k1 = Math.min(NB - 1, Math.floor(b / BIN));
-        for (let k = k0; k <= k1; k++) {
-          const ov = Math.min(b, (k + 1) * BIN) - Math.max(a, k * BIN);
-          if (ov > 0) H[k] += ov * w;
-        }
-      });
+    update(primes) {
+      // The engine counts every gap of the run into this histogram as it finds it
+      const run = primes.run, S = run.layout;
+      this._hist = run.stats.subarray(S.norm, S.norm + NB);
+      this._n = run.stats[S.normN];
+      this._sum = run.stats[S.normSum];
+      this._s.caughtUp = true;
     },
 
     draw(ctx, w, h) {

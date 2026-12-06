@@ -12,7 +12,6 @@
   const HS = [2, 4, 6];
   const S = { 2: 1, 4: 1, 6: 2 };
   const COLORS = { 2: "#9be7ff", 4: "#7aa7ff", 6: "#ff8c42" };
-  const CHECK_GROWTH = 1.015;  // a data point every 1.5% of growth in x
 
   const f = (t) => { const l = Math.log(t); return 1 / (l * l); };
 
@@ -25,9 +24,9 @@
       this._count = { 2: 0, 4: 0, 6: 0 };
       this._li2 = 0;           // ∫₂ˣ dt/(ln t)² up to _lastX
       this._lastX = 2;
-      this._nextCheck = 100;
       this._points = [];       // { x, r2, r4, r6 }
       this._x = 2;
+      this._frame = 0;
     },
 
     // Advance the integral to x (Simpson's rule over small steps)
@@ -43,23 +42,29 @@
 
     _predicted(h) { return 2 * C2 * S[h] * this._li2; },
 
-    update(primes, currentIndex) {
-      const cnt = this._count;
-      U.scan(this._s, primes, currentIndex, (i) => {
-        const p = primes[i];
-        // Is p + h prime? Look at the next few primes (at most 3 fit within p+6).
-        for (let j = 1; j <= 3; j++) {
-          const d = primes[i + j] - p;
-          if (d > 6) break;
-          if (d === 2 || d === 4 || d === 6) cnt[d]++;
-        }
-        if (p >= this._nextCheck) {
-          this._integrateTo(p);
-          this._points.push({ x: p, r2: cnt[2] / this._predicted(2), r4: cnt[4] / this._predicted(4), r6: cnt[6] / this._predicted(6) });
-          this._nextCheck = p * CHECK_GROWTH;
-        }
-      }, 3);
-      if (this._s.idx > 0) this._x = primes[this._s.idx];
+    update(primes) {
+      // A point at the end of each of the engine's columns (stretches of the run, on a
+      // log scale), from its counts of gaps of 2 and 4 and of primes p with p + 6 prime
+      if (this._frame++ % 15 !== 0 && this._points.length) return;
+      const run = primes.run, S = run.layout, st = run.stats;
+      const used = st[S.colsUsed];
+      const cnt = { 2: 0, 4: 0, 6: 0 };
+      this._li2 = 0;
+      this._lastX = 2;
+      this._points = [];
+      for (let c = 0; c < used; c++) {
+        const at = S.colHist + c * S.COL_SLOTS;
+        cnt[2] += st[at + 1];
+        cnt[4] += st[at + 2];
+        cnt[6] += st[S.colSexy + c];
+        const x = st[S.colEnd + c];
+        if (x < 100) continue;
+        this._integrateTo(x);
+        this._points.push({ x, r2: cnt[2] / this._predicted(2), r4: cnt[4] / this._predicted(4), r6: cnt[6] / this._predicted(6) });
+      }
+      this._count = cnt;
+      this._x = run.prime;
+      this._s.caughtUp = true;
     },
 
     draw(ctx, w, h) {

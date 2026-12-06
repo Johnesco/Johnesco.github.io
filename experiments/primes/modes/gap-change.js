@@ -30,14 +30,13 @@
       if (id === "gc-y") this._y = v;
     },
 
-    update(primes, currentIndex) {
-      const C = this._c;
-      U.scan(this._s, primes, currentIndex, (i) => {
-        const d = (primes[i + 2] - primes[i + 1]) - (primes[i + 1] - primes[i]);
-        this._n++;
-        this._sum += d;
-        if (d >= -RANGE && d <= RANGE) C[d + RANGE]++;
-      }, 2);
+    update(primes) {
+      // The engine counts every gap of the run into this histogram as it finds it
+      const run = primes.run, S = run.layout;
+      this._c = run.stats.subarray(S.change, S.change + SIZE);
+      this._n = run.stats[S.changeN];
+      this._sum = run.stats[S.changeSum];
+      this._s.caughtUp = true;
     },
 
     draw(ctx, w, h) {

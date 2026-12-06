@@ -10,8 +10,10 @@
   const U = window.PrimeUtil;
   const MAX_GAP = 300;
   const MIN_COUNT = 200;   // only fit and show gap sizes with enough data
-  const FIRST_OCT = 10;    // octaves start at prime index 2^10; earlier gaps are skipped
-  const OCTS = 22;
+  // Octaves of the run come from the engine's columns, 24 to an octave: column 96
+  // starts at gap 64 * 2^4 = 2^10, where the octaves start. Earlier gaps are skipped.
+  const FIRST_COL = 96;
+  const OCTS = 36;
   const WIN = 12;          // half-width (in gap size) of the local trend fit
 
   function singular(g) {
@@ -50,19 +52,26 @@
       this._n = 0;
       this._cache = null;
       this._range = 90;
+      this._frame = 0;
     },
     onControl(id, v) { if (id === "gr-range") this._range = Number(v); },
 
-    update(primes, currentIndex) {
+    update(primes) {
+      if (this._frame++ % 10 !== 0 && this._n) return; // the counts move slowly: rebuild every 10 frames
+      const run = primes.run, S = run.layout, st = run.stats;
       const C = this._c;
-      U.scan(this._s, primes, currentIndex, (i) => {
-        if (i < (1 << FIRST_OCT)) return;
-        const o = Math.min(OCTS - 1, 31 - Math.clz32(i) - FIRST_OCT);
-        const g = primes[i + 1] - primes[i];
-        if (g <= MAX_GAP) C[o * (MAX_GAP + 1) + g]++;
-        this._n++;
-      });
+      C.fill(0);
+      let n = 0;
+      const used = st[S.colsUsed];
+      for (let c = FIRST_COL; c < used; c++) {
+        const o = Math.min(OCTS - 1, Math.floor((c - FIRST_COL) / 24));
+        const at = S.colHist + c * S.COL_SLOTS;
+        for (let g = 2; g <= MAX_GAP; g += 2) C[o * (MAX_GAP + 1) + g] += st[at + g / 2];
+        n += st[S.colCount + c];
+      }
+      this._n = n;
       this._cache = null;
+      this._s.caughtUp = true;
     },
 
     // Per octave: least-squares line through ln(count / S) against g (the smooth

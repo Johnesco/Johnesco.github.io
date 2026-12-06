@@ -65,16 +65,24 @@
     },
     onControl(id, v) { if (id === "ngo-range") this._range = Number(v); },
 
-    update(primes, currentIndex) {
-      U.scan(this._s, primes, currentIndex, (i) => {
-        const a = primes[i + 1] - primes[i], b = primes[i + 2] - primes[i + 1];
-        if (a > MAX_GAP || b > MAX_GAP) return;
-        const ka = a / 2 - 1, kb = b / 2 - 1;
-        this._c[ka * K + kb]++;
-        this._row[ka]++;
-        this._col[kb]++;
-        this._n++;
-      }, 2);
+    update(primes) {
+      // Pair counts come from the engine's grid: cell (gap / 2, next gap / 2)
+      const F = primes.run.freq, G = primes.run.gridSize;
+      const C = this._c, R = this._row, Q = this._col;
+      R.fill(0);
+      Q.fill(0);
+      let n = 0;
+      for (let a = 0; a < K; a++) {
+        for (let b = 0; b < K; b++) {
+          const v = F[(b + 1) * G + (a + 1)];
+          C[a * K + b] = v;
+          R[a] += v;
+          Q[b] += v;
+          n += v;
+        }
+      }
+      this._n = n;
+      this._s.caughtUp = true;
     },
 
     draw(ctx, w, h) {

@@ -6,10 +6,7 @@
 // predicted to overtake 6 only around 10³⁵ ("jumping champions").
 (function() {
   const U = window.PrimeUtil;
-  const PER_OCTAVE = 12;
-  const FIRST_COL = 64;
-  const COLS = 23 * PER_OCTAVE;
-  const colEnd = (c) => Math.floor(FIRST_COL * Math.pow(2, c / PER_OCTAVE));
+  const COLS = 40 * 24; // the engine's columns: 24 to a doubling of the run
   const TRACK = [2, 4, 6, 8, 10, 12, 18, 30];
   const COLORS = { 2: "#9be7ff", 4: "#7aa7ff", 6: "#ff8c42", 8: "#8a8eaa", 10: "#5aa0ff", 12: "#ff5a7a", 18: "#e070ff", 30: "#ffd700" };
   const SLOT = new Int8Array(64).fill(-1);
@@ -25,18 +22,20 @@
       this._tot = new Float64Array(COLS);
       this._startP = new Float64Array(COLS);
       this._col = 0;
-      this._colEnd = colEnd(1);
     },
 
-    update(primes, currentIndex) {
-      U.scan(this._s, primes, currentIndex, (i) => {
-        let c = this._col;
-        while (i >= this._colEnd && c < COLS - 1) { c = ++this._col; this._colEnd = colEnd(c + 1); }
-        if (this._tot[c] === 0) this._startP[c] = primes[i];
-        const g = primes[i + 1] - primes[i];
-        this._tot[c]++;
-        if (g < 64 && SLOT[g] >= 0) this._cnt[c * TRACK.length + SLOT[g]]++;
-      });
+    update(primes) {
+      // The engine counts every gap into its columns; read the tracked sizes out
+      const run = primes.run, S = run.layout, st = run.stats;
+      const used = st[S.colsUsed];
+      for (let c = 0; c < used; c++) {
+        this._tot[c] = st[S.colCount + c];
+        this._startP[c] = st[S.colStart + c];
+        const at = S.colHist + c * S.COL_SLOTS;
+        for (let k = 0; k < TRACK.length; k++) this._cnt[c * TRACK.length + k] = st[at + TRACK[k] / 2];
+      }
+      this._col = Math.max(0, used - 1);
+      this._s.caughtUp = true;
     },
 
     draw(ctx, w, h) {

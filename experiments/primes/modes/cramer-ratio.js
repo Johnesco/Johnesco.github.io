@@ -17,25 +17,36 @@
       this._s = { idx: 0, caughtUp: false };
       this._records = [];      // { p, gap, r }
       this._maxGap = 0;
-      this._binMax = new Float64Array(10 * BINS_PER_DECADE);
+      this._binMax = new Float64Array(15 * BINS_PER_DECADE); // up to 10^15, past the end of the sieve
+      this._recSeen = -1;
       this._frontier = 2;
     },
 
-    update(primes, currentIndex) {
-      U.scan(this._s, primes, currentIndex, (i) => {
-        const p = primes[i];
-        const g = primes[i + 1] - p;
-        if (p < START_P) { if (g > this._maxGap) this._maxGap = g; return; }
-        const L = Math.log(p);
-        const r = g / (L * L);
-        const b = Math.floor(Math.log10(p) * BINS_PER_DECADE);
-        if (r > this._binMax[b]) this._binMax[b] = r;
-        if (g > this._maxGap) {
-          this._maxGap = g;
-          this._records.push({ p, gap: g, r });
+    update(primes) {
+      // The engine notes every record, and the largest ratio in each of its columns
+      // (stretches of the run, on a log scale), for the whole run
+      const run = primes.run, S = run.layout, st = run.stats;
+      if (run.records.length !== this._recSeen) {
+        this._recSeen = run.records.length;
+        this._records = [];
+        for (const r of run.records) {
+          if (r.p < START_P) continue;
+          const L = Math.log(r.p);
+          this._records.push({ p: r.p, gap: r.gap, r: r.gap / (L * L) });
         }
-      });
-      if (this._s.idx > 0) this._frontier = primes[this._s.idx];
+      }
+      this._maxGap = run.maxGap;
+      this._binMax.fill(0);
+      const used = st[S.colsUsed];
+      for (let c = 0; c < used; c++) {
+        const r = st[S.colRmax + c];
+        if (r <= 0) continue;
+        const mid = Math.sqrt(st[S.colStart + c] * st[S.colEnd + c]); // the column's middle, on a log scale
+        const b = Math.floor(Math.log10(mid) * BINS_PER_DECADE);
+        if (b < this._binMax.length && r > this._binMax[b]) this._binMax[b] = r;
+      }
+      this._frontier = run.prime;
+      this._s.caughtUp = true;
     },
 
     draw(ctx, w, h) {

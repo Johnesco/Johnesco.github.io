@@ -22,7 +22,7 @@
   };
 
   // Call fn(i) for each gap index not yet processed (at most CATCH_UP per frame).
-  // `ahead` = how many primes past i the callback reads (primes[i + ahead] must exist).
+  // `ahead` = how many primes past i the callback reads (primes.at(i + ahead) must exist).
   U.scan = (state, primes, currentIndex, fn, ahead = 1) => {
     const end = Math.min(currentIndex, primes.length - 1 - ahead);
     const limit = Math.min(end, state.idx + U.CATCH_UP);

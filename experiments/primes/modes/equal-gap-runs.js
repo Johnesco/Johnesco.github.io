@@ -7,7 +7,6 @@
 (function() {
   const U = window.PrimeUtil;
   const MAX_LEN = 12;
-  const MAX_DOTS = 60000;       // stored dots for the chart (counts keep going after)
   const GAP_COLORS = { 2: "#9be7ff", 4: "#7aa7ff", 6: "#ff8c42", 12: "#ff5a7a", 18: "#e070ff", 30: "#ffd700" };
 
   const mode = {
@@ -16,39 +15,28 @@
 
     init() {
       this._s = { idx: 1, caughtUp: false }; // from 3 onward (skip the gap of 1)
-      this._prevGap = -1;
       this._runLen = 0;       // equal gaps in the current run
-      this._runStart = 0;     // prime the current run starts at
       this._counts = new Float64Array(MAX_LEN + 1);
       this._first = [];       // run length → { p, gap }
       this._dots = [];        // { p, len, gap } for runs of 3+
-      this._dots3 = 0;
       this._frontier = 3;
     },
 
-    _close() {
-      const L = this._runLen;
-      if (L < 2) return;
-      const k = Math.min(L, MAX_LEN);
-      this._counts[k]++;
-      if (!this._first[k]) this._first[k] = { p: this._runStart, gap: this._prevGap };
-      // Runs of 4+ are rare enough to keep them all; runs of 3 are capped
-      if (L >= 4 || (L === 3 && this._dots3++ < MAX_DOTS)) this._dots.push({ p: this._runStart, len: L, gap: this._prevGap });
-    },
-
-    update(primes, currentIndex) {
-      U.scan(this._s, primes, currentIndex, (i) => {
-        const g = primes[i + 1] - primes[i];
-        if (g === this._prevGap) {
-          this._runLen++;
-        } else {
-          this._close();
-          this._runLen = 1;
-          this._runStart = primes[i];
-          this._prevGap = g;
-        }
-      });
-      if (this._s.idx > 0) this._frontier = primes[this._s.idx];
+    update(primes) {
+      // The engine counts every run as it ends, and keeps runs of 3+ for the chart
+      const run = primes.run, S = run.layout, st = run.stats;
+      this._counts = st.subarray(S.runCount, S.runCount + MAX_LEN + 1);
+      for (let k = 2; k <= MAX_LEN; k++) {
+        const p = st[S.runFirstP + k];
+        this._first[k] = p ? { p, gap: st[S.runFirstGap + k] } : undefined;
+      }
+      this._runLen = st[S.runOpen];
+      const n = run.dots.length / 3; // the engine only ever adds to this list
+      for (let j = this._dots.length; j < n; j++) {
+        this._dots.push({ p: run.dots[3 * j], len: run.dots[3 * j + 1], gap: run.dots[3 * j + 2] });
+      }
+      this._frontier = run.prime;
+      this._s.caughtUp = true;
     },
 
     draw(ctx, w, h) {

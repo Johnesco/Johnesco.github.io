@@ -161,7 +161,7 @@
       // True primes up to xMax, from the engine's sieve
       const src = this._primeSrc;
       const ps = [];
-      for (let i = 0; i < src.length && src[i] <= this._xMax; i++) ps.push(src[i]);
+      for (let i = 0; i < src.length && src.at(i) <= this._xMax; i++) ps.push(src.at(i));
       this._primes = ps;
     },
     _applyZero(k, sign) {

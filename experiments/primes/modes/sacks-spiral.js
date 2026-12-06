@@ -1,6 +1,9 @@
 // Sacks Spiral — primes in polar coords (angle=2π√n, r=√n)
 (function() {
   const CATCH_UP_PER_FRAME = 20000;
+  // A prime n sits √n from the centre, so primes past this are 2000 px out even at
+  // the lowest zoom. The list stops there: every one of them is redrawn each time.
+  const MAX_PLOTTED = 4000000;
 
   const mode = {
     label: "Sacks Spiral",
@@ -28,6 +31,7 @@
     init(ctx, canvas, primes) {
       this._primeList = [];
       this._maxProcessed = 0;
+      this._full = false;
       this._panX = 0;
       this._panY = 0;
       this._dragging = false;
@@ -64,11 +68,14 @@
       if (id === "sacks-zoom") { this._zoom = value; this._dirty = true; }
     },
     update(primes, currentIndex) {
+      if (this._full) return;
       const end = Math.min(currentIndex, primes.length);
       const limit = Math.min(end, this._maxProcessed + CATCH_UP_PER_FRAME);
       if (limit > this._maxProcessed) {
         for (let i = this._maxProcessed; i < limit; i++) {
-          this._primeList.push(primes[i]);
+          const p = primes.at(i);
+          if (p > MAX_PLOTTED) { this._full = true; break; }
+          this._primeList.push(p);
         }
         this._maxProcessed = limit;
         this._dirty = true;
@@ -144,7 +151,8 @@
       ctx.fillText(`Sacks Spiral (zoom: ${this._zoom}x, drag to pan)`, w / 2, 18);
       ctx.fillStyle = "#555";
       ctx.font = "10px monospace";
-      ctx.fillText(`${this._primeList.length.toLocaleString()} primes plotted`, w / 2, h - 8);
+      const upTo = this._full ? ` (all up to ${MAX_PLOTTED.toLocaleString()})` : "";
+      ctx.fillText(`${this._primeList.length.toLocaleString()} primes plotted${upTo}`, w / 2, h - 8);
       ctx.restore();
     },
     resize(w, h) { this._dirty = true; },
